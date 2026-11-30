@@ -5,8 +5,9 @@ import { claimItem, unclaimItem } from '@/app/gifts/lists/actions';
 import type { WishlistItem } from '@/lib/wishlist';
 import ItemView from './ItemView';
 
-// Who is getting an item: you, a named person, or someone whose name you can't see.
-export type Claim = { mine: boolean; name: string | null };
+// Whether you're the one getting an item. Claims are anonymous: nobody sees who
+// else marked something, because that would give away who drew whom.
+export type Claim = { mine: boolean };
 
 type Change = { itemId: string; claim: Claim | null };
 
@@ -25,7 +26,7 @@ export default function ClaimableList({ items, claims, listUserId, ownerName }: 
 	function claim(itemId: string) {
 		setJustTaken(null);
 		startTransition(async () => {
-			change({ itemId, claim: { mine: true, name: null } });
+			change({ itemId, claim: { mine: true } });
 			const result = await claimItem(itemId, listUserId);
 			if (result.taken) setJustTaken(itemId);
 		});
@@ -63,7 +64,7 @@ export default function ClaimableList({ items, claims, listUserId, ownerName }: 
 									<>
 										<span className="gx-pill claim-pill">
 											<i aria-hidden="true" className="gift icon"></i>
-											{c.name ? `${c.name} is getting this` : 'Someone is getting this'}
+											Someone is getting this
 										</span>
 										{justTaken === item.id ? <span className="gx-muted gx-small">Someone just beat you to it!</span> : null}
 									</>
@@ -83,7 +84,7 @@ export default function ClaimableList({ items, claims, listUserId, ownerName }: 
 			})}
 			<li className="claim-note gx-muted gx-small">
 				<i aria-hidden="true" className="eye slash outline icon"></i>
-				{ownerName} can&apos;t see what&apos;s been marked. Everyone else in your exchanges can.
+				{ownerName} can&apos;t see what&apos;s been marked. Everyone else in your exchanges can, but never who marked it.
 			</li>
 		</ul>
 	);
