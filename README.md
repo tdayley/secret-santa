@@ -8,7 +8,7 @@ A small web app for running a family Secret Santa: wish lists, invite links and 
 - **Exchanges.** Start one with a name and, if you like, a budget and date, then share its invite link. The organizer can edit the details later. People can join until names are drawn.
 - **Wish lists.** Add items with a link, a price, a note and a photo. Pasting a link fills in the title, picture and price when the shop's page allows it.
 - **The draw.** Names are drawn inside the database, so nobody using the app, the organizer included, ever sees the full list. The organizer can rule out pairs who shouldn't draw each other. A draw needs at least three people.
-- **Claims.** Mark an item as "I'm getting this" so two people don't buy the same thing. The person whose list it is can't see claims.
+- **Claims.** Mark an item as "I'm getting this" so two people don't buy the same thing. The person whose list it is can't see claims, and nobody can see who marked an item, since that would give away who drew whom.
 - **Email.** Everyone is emailed when names are drawn. If the exchange has a date, a reminder goes out about a week before: to everyone, or only to the organizer if names haven't been drawn yet. The emails never say who anyone is buying for.
 - **Install to the home screen.** It works as an app on phones.
 

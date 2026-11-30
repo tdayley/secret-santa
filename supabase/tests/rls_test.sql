@@ -88,30 +88,39 @@ update public.wishlist_items set image_path = null where user_id = auth.uid();
 
 -- Claims ("I'm getting this"). alice, bob, carol share a group; dave is an outsider.
 -- alice's list has 'Kayak paddle'; bob's has 'Socks'; dave's has 'Outsider item'.
+-- Claims are anonymous: the table can't be read or written directly, and the
+-- functions that stand in for it never say who marked an item.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);
-insert into public.claims (item_id) select id from public.wishlist_items where title = 'Kayak paddle';
-select pg_temp.check((select count(*) from public.claims) = 1, 'member claims an item on someone else''s list and sees the claim');
-select pg_temp.denied($$insert into public.claims (item_id) select id from public.wishlist_items where title = 'Socks'$$, 'claiming an item on your own list');
-select pg_temp.denied($$insert into public.claims (item_id, claimed_by) select id, '00000000-0000-0000-0000-00000000000c' from public.wishlist_items where title = 'Kayak paddle'$$, 'claiming on someone else''s behalf');
-select pg_temp.denied($$insert into public.claims (item_id) values ((select id from public.wishlist_items where user_id = '00000000-0000-0000-0000-00000000000d'))$$, 'claiming an outsider''s item (not visible)');
+select id as paddle_id from public.wishlist_items where title = 'Kayak paddle' \gset
+select public.claim_item(:'paddle_id');
+select pg_temp.check((select count(*) from public.visible_claims(array(select id from public.wishlist_items))) = 1, 'member claims an item on someone else''s list and sees the claim');
+select pg_temp.check((select mine from public.visible_claims(array[:'paddle_id'::uuid])), 'the claimer sees the claim as their own');
+select pg_temp.denied($$select public.claim_item((select id from public.wishlist_items where title = 'Socks'))$$, 'claiming an item on your own list');
+select pg_temp.denied($$select public.claim_item((select id from public.wishlist_items where user_id = '00000000-0000-0000-0000-00000000000d'))$$, 'claiming an outsider''s item (not visible)');
 select pg_temp.denied($$update public.claims set claimed_by = '00000000-0000-0000-0000-00000000000c'$$, 'editing a claim');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);
-select pg_temp.check((select count(*) from public.claims) = 0, 'the list owner cannot see claims on their own items');
-select pg_temp.denied($$insert into public.claims (item_id) select id from public.wishlist_items where title = 'Kayak paddle'$$, 'owner probing whether their own item is claimed (insert)');
-delete from public.claims;
+select pg_temp.check((select count(*) from public.visible_claims(array(select id from public.wishlist_items))) = 0, 'the list owner cannot see claims on their own items');
+select pg_temp.denied(format('select public.claim_item(%L)', :'paddle_id'), 'owner probing whether their own item is claimed (claim)');
+select pg_temp.denied($$select count(*) from public.claims$$, 'owner reading the claims table directly');
+select public.unclaim_item(:'paddle_id');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000c',false);
-select pg_temp.check((select count(*) from public.claims) = 1, 'another member sees the claim (owner could not delete it)');
-select pg_temp.check((select claimed_by from public.claims) = '00000000-0000-0000-0000-00000000000b', 'another member sees who claimed it');
-select pg_temp.denied($$insert into public.claims (item_id) select id from public.wishlist_items where title = 'Kayak paddle'$$, 'claiming an item someone already claimed');
-delete from public.claims;
-select pg_temp.check((select count(*) from public.claims) = 1, 'cannot undo someone else''s claim');
+select pg_temp.check((select count(*) from public.visible_claims(array[:'paddle_id'::uuid])) = 1, 'another member sees the claim (owner could not undo it)');
+select pg_temp.check((select not mine from public.visible_claims(array[:'paddle_id'::uuid])), 'another member sees the claim as someone else''s');
+select pg_temp.check(pg_get_function_result('public.visible_claims(uuid[])'::regprocedure) = 'TABLE(item_id uuid, mine boolean)', 'visible_claims returns nothing that says who claimed an item');
+select pg_temp.denied($$select claimed_by from public.claims$$, 'another member reading who claimed it');
+select pg_temp.denied(format('select public.claim_item(%L)', :'paddle_id'), 'claiming an item someone already claimed');
+select pg_temp.denied($$insert into public.claims (item_id) select id from public.wishlist_items where title = 'Socks'$$, 'writing to the claims table directly');
+select pg_temp.denied($$insert into public.claims (item_id, claimed_by) select id, '00000000-0000-0000-0000-00000000000b' from public.wishlist_items where title = 'Socks'$$, 'claiming on someone else''s behalf');
+select pg_temp.denied($$delete from public.claims$$, 'deleting from the claims table directly');
+select public.unclaim_item(:'paddle_id');
+select pg_temp.check((select count(*) from public.visible_claims(array[:'paddle_id'::uuid])) = 1, 'cannot undo someone else''s claim');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000d',false);
-select pg_temp.check((select count(*) from public.claims) = 0, 'outsider cannot see claims');
-select pg_temp.denied($$insert into public.claims (item_id) values ((select item_id from public.claims limit 1))$$, 'outsider cannot claim');
+select pg_temp.check((select count(*) from public.visible_claims(array[:'paddle_id'::uuid])) = 0, 'outsider cannot see claims');
+select pg_temp.denied(format('select public.claim_item(%L)', :'paddle_id'), 'outsider cannot claim');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);
-delete from public.claims;
-select pg_temp.check((select count(*) from public.claims) = 0, 'claimer can undo their own claim');
-insert into public.claims (item_id) select id from public.wishlist_items where title = 'Kayak paddle';
+select public.unclaim_item(:'paddle_id');
+select pg_temp.check((select count(*) from public.visible_claims(array[:'paddle_id'::uuid])) = 0, 'claimer can undo their own claim');
+select public.claim_item(:'paddle_id');
 reset role;
 delete from public.wishlist_items where title = 'Kayak paddle';
 select pg_temp.check((select count(*) from public.claims) = 0, 'claim disappears when the item is deleted');
@@ -263,6 +272,8 @@ select pg_temp.check((select count(*) from public.profiles) + (select count(*) f
 select pg_temp.denied($$select public.join_group('x')$$, 'signed-out visitor calls join_group');
 select pg_temp.denied($$select * from public.invite_info('x')$$, 'signed-out visitor calls invite_info');
 select pg_temp.check((select count(*) from storage.objects) = 0, 'signed-out visitor sees no photos');
-select pg_temp.check((select count(*) from public.claims) = 0, 'signed-out visitor sees no claims');
+select pg_temp.denied($$select count(*) from public.claims$$, 'signed-out visitor reads claims');
+select pg_temp.denied($$select * from public.visible_claims('{}')$$, 'signed-out visitor calls visible_claims');
+select pg_temp.denied($$select public.claim_item('00000000-0000-0000-0000-000000000000')$$, 'signed-out visitor calls claim_item');
 select pg_temp.denied($$insert into storage.objects (bucket_id, name) values ('item-photos', '00000000-0000-0000-0000-00000000000a/33333333-3333-3333-3333-333333333333.jpg')$$, 'signed-out visitor uploads a photo');
 \echo ALL TESTS PASSED

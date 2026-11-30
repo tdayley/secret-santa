@@ -39,22 +39,15 @@ export default async function MemberWishlist({ params }: Props) {
 		.order('created_at');
 	const items = await withPhotoUrls(supabase, (data ?? []) as WishlistItem[]);
 
-	// Who's getting what. The database never returns claims on your own items,
-	// and this page is never shown to the list's owner (they're redirected above).
+	// What's been marked. The database only says whether each mark is yours,
+	// never who made it, and never returns claims on your own items. This page
+	// is never shown to the list's owner anyway (they're redirected above).
 	const claims: Record<string, Claim> = {};
 	if (items.length > 0) {
-		const { data: claimRows } = await supabase
-			.from('claims')
-			.select('item_id, claimed_by')
-			.in('item_id', items.map((i) => i.id));
-		const others = [...new Set((claimRows ?? []).map((c) => c.claimed_by as string).filter((id) => id !== me))];
-		const names = new Map<string, string>();
-		if (others.length > 0) {
-			const { data: people } = await supabase.from('profiles').select('id, display_name').in('id', others);
-			(people ?? []).forEach((p) => names.set(p.id as string, p.display_name as string));
-		}
-		(claimRows ?? []).forEach((c) => {
-			claims[c.item_id as string] = { mine: c.claimed_by === me, name: names.get(c.claimed_by as string) ?? null };
+		const { data: claimRows, error } = await supabase.rpc('visible_claims', { items: items.map((i) => i.id) });
+		if (error) console.error('visible_claims failed:', error.message);
+		(claimRows ?? []).forEach((c: { item_id: string; mine: boolean }) => {
+			claims[c.item_id] = { mine: c.mine };
 		});
 	}
 
