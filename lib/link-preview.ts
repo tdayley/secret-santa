@@ -4,6 +4,7 @@ import https from 'node:https';
 import net from 'node:net';
 import zlib from 'node:zlib';
 import ogs from 'open-graph-scraper';
+import { fromAmazon, isAmazonPage } from './link-preview-amazon';
 
 export type LinkPreview = {
 	title: string | null;
@@ -198,12 +199,16 @@ export async function getLinkPreview(link: string): Promise<LinkPreview | null> 
 			customMetaTags: [{ multiple: false, property: 'product:price:amount', fieldName: 'productPriceAmount' }],
 		});
 		const ld = fromJsonLd(result.jsonLD);
-		const title = (result.ogTitle ?? result.twitterTitle ?? result.dcTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || null;
+		// Amazon has none of the standard tags below, so its own markup goes first.
+		const amazon = isAmazonPage(page.url) ? fromAmazon(page.html) : null;
+		const title = amazon?.title ?? ((result.ogTitle ?? result.twitterTitle ?? result.dcTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || null);
 		const imageUrl =
+			absoluteHttpUrl(amazon?.image, page.url) ??
 			absoluteHttpUrl(result.ogImage?.[0]?.url, page.url) ??
 			absoluteHttpUrl(result.twitterImage?.[0]?.url, page.url) ??
 			absoluteHttpUrl(ld.image, page.url);
-		const priceCents = toCents(result.ogProductPriceAmount) ??
+		const priceCents = toCents(amazon?.price) ??
+			toCents(result.ogProductPriceAmount) ??
 			toCents(result.customMetaTags?.productPriceAmount) ??
 			toCents(result.ogPriceAmount) ??
 			toCents(ld.price);
