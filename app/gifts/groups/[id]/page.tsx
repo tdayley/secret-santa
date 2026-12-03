@@ -183,7 +183,7 @@ export default async function GroupPage({ params, searchParams }: Props) {
 							const name = m.profiles?.display_name ?? 'Unknown';
 							return (
 								<li key={m.user_id}>
-									<Link className="member-row" href={m.user_id === me ? at(base, '/wishlist') : at(base, `/lists/${m.user_id}`)}>
+									<Link className="member-row" href={m.user_id === me ? at(base, '/wishlist') : at(base, `/lists/${m.user_id}?from=${group.id}`)}>
 										<Avatar id={m.user_id} name={name} />
 										<span className="member-name">
 											{name}
