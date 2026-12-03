@@ -69,7 +69,7 @@ export default function RevealCard({ groupId, receiverId, receiverName }: { grou
 			<p className="assignment-name">{receiverName}</p>
 			<div className="after-name">
 				<p>
-					<Link className="gx-btn gx-btn--festive" href={to(`/lists/${receiverId}`)}>
+					<Link className="gx-btn gx-btn--festive" href={to(`/lists/${receiverId}?from=${groupId}`)}>
 						<i aria-hidden="true" className="list alternate outline icon"></i>
 						See {receiverName}&apos;s wish list
 					</Link>
